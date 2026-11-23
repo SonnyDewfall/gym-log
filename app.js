@@ -65,7 +65,7 @@ function addExercise(key, isNew) {
   for (var k = 0; k < n; k++) sets.push({ w: null, r: null, done: false });
   S.draft.exercises.push({ name: name, group: null, unit: t.unit || (e && e.unit) || "reps", perSide: !!t.perSide, sets: sets,
     repMin: t.repMin != null ? t.repMin : null, repMax: t.repMax != null ? t.repMax : null,
-    weight: t.weight != null ? t.weight : (e && e.last != null ? e.last : null), rest: 0, cue: t.cue || "", note: "" });
+    weight: t.weight != null ? t.weight : (e && e.last != null ? e.last : null), rest: 0, cue: t.cue || "", video: t.video || "", note: "" });
   S.addQuery = ""; saveDraft(true); render();
   var el = document.getElementById("ex-" + (S.draft.exercises.length - 1)); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
 }
@@ -140,7 +140,7 @@ function render() {
 }
 function lastFinished() { return sessions().filter(function (s) { return s.finishedAt; })[0]; }
 function suggestedDay() { var l = lastFinished(); return (!l || !l.day) ? 1 : ((l.day % 3) + 1); }
-function dayLabel(d) { return d === 0 ? 'Custom sessions' : 'Day ' + d; }
+function dayLabel(d, list) { var sec = list && list[0] && list[0].section; return sec ? sec : (d === 0 ? 'Custom sessions' : 'Day ' + d); }
 function dayList(ws) { var s = {}; ws.forEach(function (w) { s[w.day] = 1; }); return Object.keys(s).map(Number).sort(function (a, b) { return a - b; }); }
 
 function renderPicker() {
@@ -150,7 +150,7 @@ function renderPicker() {
   var h = '<section><div class="card"><h2>Pick today\'s session</h2><div class="muted small">' + (l ? ('Last: ' + esc(l.workoutName) + ' on ' + esc(fmtDate(l.date)) + '. ') : '') + 'Day ' + sug + ' is next in the rotation.</div></div>';
   dayList(ws).forEach(function (day) {
     var list = ws.filter(function (w) { return w.day === day; });
-    h += '<div class="sec-h"><h2>' + dayLabel(day) + '</h2>' + (day === sug ? '<span class="pill accent">Next up</span>' : '') + '</div>';
+    h += '<div class="sec-h"><h2>' + dayLabel(day, list) + '</h2>' + (day === sug ? '<span class="pill accent">Next up</span>' : '') + '</div>';
     list.forEach(function (w) {
       var nx = day === sug && w === list[0];
       h += '<div class="card wo' + (nx ? ' next' : '') + '"><div class="grow"><h3>' + esc(w.name) + '</h3><div class="muted small">' + esc(w.variant || "") + (w.variant ? ' · ' : '') + (w.exercises || []).length + ' exercises</div></div>' +
@@ -185,7 +185,7 @@ function renderExCard(ex, i, tag) {
   var unitLbl = ex.unit === "secs" ? "Secs" : "Reps";
   var h = '<div class="card ex" id="ex-' + i + '"><div class="row"><div class="grow"><h3>' + (tag ? '<span class="pill">' + esc(tag) + '</span> ' : '') + esc(ex.name) + '</h3>' +
     '<div class="target">' + esc(targetText(ex)) + '</div></div>' + (allDone ? '<span class="pill done">Done</span>' : '') + '</div>';
-  if (ex.cue) h += '<div class="cue">' + esc(ex.cue) + '</div>';
+  if (ex.cue || ex.video) h += '<div class="cue">' + esc(ex.cue || '') + (ex.video && /^https:\/\/www\.youtube\.com\//.test(ex.video) ? (ex.cue ? ' · ' : '') + '<a href="' + esc(ex.video) + '" target="_blank" rel="noopener">Watch demo</a>' : '') + '</div>';
   var hist = (historyIndex()[exKey(ex.name)] || []).filter(function (e) { return e.sid !== S.draft.id; });
   if (hist.length) {
     var best = bestOf(hist), hk = S.draft.id + ":" + exKey(ex.name), hOpen = !!S.openExHist[hk];
@@ -218,7 +218,7 @@ function renderPlan() {
   if (!ws.length) h += '<div class="empty">No workouts yet.</div>';
   dayList(ws).forEach(function (day) {
     var list = ws.filter(function (w) { return w.day === day; });
-    h += '<div class="sec-h"><h2>' + dayLabel(day) + '</h2><span class="sub">' + list.length + ' variation' + (list.length > 1 ? 's' : '') + '</span></div>';
+    h += '<div class="sec-h"><h2>' + dayLabel(day, list) + '</h2><span class="sub">' + list.length + ' variation' + (list.length > 1 ? 's' : '') + '</span></div>';
     list.forEach(function (w) {
       h += '<div class="card"><div class="row"><div class="grow"><h3>' + esc(w.name) + '</h3><div class="muted small">' + esc(w.variant || "") + '</div></div><button class="btn" data-action="edit" data-id="' + esc(w.id) + '">Edit</button></div>';
       groupsOf(w.exercises).forEach(function (g) {
@@ -327,7 +327,7 @@ function startWorkout(id) {
     exercises: (w.exercises || []).map(function (ex) {
       var n = Math.max(1, parseInt(ex.sets, 10) || 1), sets = [];
       for (var k = 0; k < n; k++) sets.push({ w: null, r: null, done: false });
-      return { name: ex.name, group: ex.group || null, unit: ex.unit || "reps", perSide: !!ex.perSide, sets: sets, repMin: ex.repMin, repMax: ex.repMax, weight: ex.weight, rest: ex.rest || 0, cue: ex.cue || "", note: "" };
+      return { name: ex.name, group: ex.group || null, unit: ex.unit || "reps", perSide: !!ex.perSide, sets: sets, repMin: ex.repMin, repMax: ex.repMax, weight: ex.weight, rest: ex.rest || 0, cue: ex.cue || "", video: ex.video || "", note: "" };
     }) };
   S.draft = s; saveDraft(true); render(); window.scrollTo(0, 0);
 }
