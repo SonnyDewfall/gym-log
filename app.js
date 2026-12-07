@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 var CFG = window.GYMLOG_CONFIG || {};
-var S = { tab: "today", draft: null, editDraft: null, openHist: {}, openExHist: {}, addQuery: "", histQuery: "", histLimit: 30, timer: null };
+var S = { tab: "today", draft: null, editDraft: null, openHist: {}, openExHist: {}, addQuery: "", swapIdx: null, swapQuery: "", swapPair: false, swapFirst: null, histQuery: "", histLimit: 30, timer: null };
 var $main = document.getElementById("main");
 var $status = document.getElementById("status");
 
@@ -48,24 +48,88 @@ function knownExercises() {
   Object.keys(idx).forEach(function (k) { var e = idx[k][0]; if (!out[k]) out[k] = { name: e.name, tpl: null, last: null, date: "" }; out[k].last = e.top; out[k].date = e.date; out[k].unit = e.unit; });
   return out;
 }
-function renderAddResults() {
-  var q = exKey(S.addQuery); if (!q) return '';
+function exMeta(e) { return e.last != null ? 'last ' + esc(e.last) + ' kg' : (e.tpl ? 'in your plan' : ''); }
+function exResults(query, action, exclude) {
+  var q = exKey(query); if (!q) return '';
   var all = knownExercises(), words = q.split(" ");
-  var keys = Object.keys(all).filter(function (k) { return words.every(function (w) { return k.indexOf(w) >= 0; }); });
+  var keys = Object.keys(all).filter(function (k) { return k !== exclude && words.every(function (w) { return k.indexOf(w) >= 0; }); });
   keys.sort(function (a, b) { return String(all[b].date).localeCompare(String(all[a].date)); });
-  var h = keys.slice(0, 6).map(function (k) { var e = all[k];
-    return '<button data-action="addex" data-key="' + esc(k) + '"><span>' + esc(e.name) + '</span><span class="meta">' + (e.last != null ? 'last ' + esc(e.last) + ' kg' : (e.tpl ? 'in your plan' : '')) + '</span></button>'; }).join('');
-  if (!all[q]) h += '<button data-action="addex" data-new="1"><span class="new">+ New exercise “' + esc(S.addQuery.trim()) + '”</span></button>';
+  var h = keys.slice(0, 6).map(function (k) {
+    return '<button data-action="' + action + '" data-key="' + esc(k) + '"><span>' + esc(all[k].name) + '</span><span class="meta">' + exMeta(all[k]) + '</span></button>'; }).join('');
+  if (!all[q]) h += '<button data-action="' + action + '" data-new="1"><span class="new">+ New exercise “' + esc(query.trim()) + '”</span></button>';
   return h;
+}
+function renderAddResults() { return exResults(S.addQuery, "addex"); }
+/* Alternatives for a swap: what sits in the same slot in your other variations of this day. */
+function swapSuggestions(i) {
+  var d = S.draft, cur = d.exercises[i], all = knownExercises(), seen = {}, out = [];
+  seen[exKey(cur.name)] = 1; if (cur.swappedFrom) seen[exKey(cur.swappedFrom)] = 0;
+  d.exercises.forEach(function (ex, k) { if (k !== i) seen[exKey(ex.name)] = 1; });
+  if (cur.swappedFrom && all[exKey(cur.swappedFrom)]) { out.push(exKey(cur.swappedFrom)); seen[exKey(cur.swappedFrom)] = 1; }
+  workouts().filter(function (w) { return w.id !== d.workoutId && w.day === d.day; }).forEach(function (w) {
+    var ex = (w.exercises || [])[i], k = ex && exKey(ex.name);
+    if (k && !seen[k] && all[k]) { seen[k] = 1; out.push(k); }
+  });
+  // Then exercises that share a movement word (row, press, fly, raise...) with this one, most recent first.
+  var STOP = { single: 1, arm: 1, leg: 1, machine: 1, cable: 1, dumbbell: 1, barbell: 1, band: 1, banded: 1, seated: 1, standing: 1, with: 1, the: 1, and: 1, box: 1, "1": 1, "2": 1 };
+  var sig = function (k) { return k.split(" ").filter(function (x) { return x.length > 2 && !STOP[x]; }); };
+  var mine = sig(exKey(cur.swappedFrom || cur.name));
+  Object.keys(all).filter(function (k) { return !seen[k] && sig(k).some(function (x) { return mine.indexOf(x) >= 0; }); })
+    .sort(function (a, b) { return String(all[b].date).localeCompare(String(all[a].date)); })
+    .forEach(function (k) { out.push(k); });
+  return out.slice(0, 5);
+}
+function renderSwapResults() {
+  var i = S.swapIdx, cur = S.draft.exercises[i], skip = S.swapFirst ? exKey(S.swapFirst.name) : exKey(cur.name);
+  if (S.swapQuery.trim()) return exResults(S.swapQuery, "swapto", skip);
+  var all = knownExercises(), sug = swapSuggestions(i).filter(function (k) { return k !== skip; });
+  if (!sug.length) return '<div class="muted small">Type to search your exercises, or add a new one.</div>';
+  return '<div class="group-label">Suggestions</div>' + sug.map(function (k) {
+    var lbl = (cur.swappedFrom && k === exKey(cur.swappedFrom)) ? 'original' : exMeta(all[k]);
+    return '<button data-action="swapto" data-key="' + esc(k) + '"><span>' + esc(all[k].name) + '</span><span class="meta">' + lbl + '</span></button>'; }).join('');
+}
+function newExercise(name, t, e, nSets) {
+  var n = nSets || Math.max(1, parseInt(t.sets, 10) || 3), sets = [];
+  for (var k = 0; k < n; k++) sets.push({ w: null, r: null, done: false });
+  return { name: name, group: null, unit: t.unit || (e && e.unit) || "reps", perSide: !!t.perSide, sets: sets,
+    repMin: t.repMin != null ? t.repMin : null, repMax: t.repMax != null ? t.repMax : null,
+    weight: t.weight != null ? t.weight : (e && e.last != null ? e.last : null), rest: 0, cue: t.cue || "", video: t.video || "", note: "" };
+}
+function pickOf(key, isNew) {
+  var all = knownExercises(), e = isNew ? null : all[key];
+  var name = isNew ? S.swapQuery.trim() : (e && e.name); return name ? { name: name, e: e } : null;
+}
+function resetSwap() { S.swapIdx = null; S.swapQuery = ""; S.swapPair = false; S.swapFirst = null; }
+/* Replace exercise i with one exercise, or (pair mode) with a superset of two. */
+function swapExercise(i, key, isNew) {
+  var p = pickOf(key, isNew); if (!p) return;
+  if (S.swapPair && !S.swapFirst) { S.swapFirst = p; S.swapQuery = ""; render(); var q = document.getElementById("swap-q"); if (q) q.focus({ preventScroll: true }); return; }
+  var picks = S.swapPair ? [S.swapFirst, p] : [p], old = S.draft.exercises[i];
+  var go = function () {
+    var orig = old.swappedFrom || old.name, group = old.group;
+    if (picks.length > 1 && !group) {
+      var used = {}; S.draft.exercises.forEach(function (x) { if (x.group) used[x.group] = 1; });
+      group = "ABCDEFGHIJ".split("").filter(function (c) { return !used[c]; })[0] || "Z";
+    }
+    var made = picks.map(function (pk) {
+      var t = (pk.e && pk.e.tpl) || {}, nx = newExercise(pk.name, t, pk.e, t.sets ? null : old.sets.length);
+      if (t.repMin == null && t.repMax == null && nx.unit === old.unit) { nx.repMin = old.repMin; nx.repMax = old.repMax; }
+      nx.group = group;
+      if (exKey(orig) !== exKey(pk.name)) nx.swappedFrom = orig;
+      return nx;
+    });
+    Array.prototype.splice.apply(S.draft.exercises, [i, 1].concat(made));
+    resetSwap(); saveDraft(true); render();
+    var el = document.getElementById("ex-" + i); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
+  };
+  var label = picks.map(function (pk) { return pk.name; }).join(" + ");
+  var logged = old.sets.some(function (st) { return st.done || st.r != null || st.w != null; });
+  if (logged) confirmBox("Swap " + old.name + " for " + label + "? The sets you logged for " + old.name + " will be lost.", "Swap", go); else go();
 }
 function addExercise(key, isNew) {
   var all = knownExercises(), e = isNew ? null : all[key], t = (e && e.tpl) || {};
   var name = isNew ? S.addQuery.trim() : e.name; if (!name) return;
-  var n = Math.max(1, parseInt(t.sets, 10) || 3), sets = [];
-  for (var k = 0; k < n; k++) sets.push({ w: null, r: null, done: false });
-  S.draft.exercises.push({ name: name, group: null, unit: t.unit || (e && e.unit) || "reps", perSide: !!t.perSide, sets: sets,
-    repMin: t.repMin != null ? t.repMin : null, repMax: t.repMax != null ? t.repMax : null,
-    weight: t.weight != null ? t.weight : (e && e.last != null ? e.last : null), rest: 0, cue: t.cue || "", video: t.video || "", note: "" });
+  S.draft.exercises.push(newExercise(name, t, e));
   S.addQuery = ""; saveDraft(true); render();
   var el = document.getElementById("ex-" + (S.draft.exercises.length - 1)); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
 }
@@ -184,7 +248,7 @@ function renderExCard(ex, i, tag) {
   var allDone = (ex.sets || []).length && ex.sets.every(function (st) { return st.done; });
   var unitLbl = ex.unit === "secs" ? "Secs" : "Reps";
   var h = '<div class="card ex" id="ex-' + i + '"><div class="row"><div class="grow"><h3>' + (tag ? '<span class="pill">' + esc(tag) + '</span> ' : '') + esc(ex.name) + '</h3>' +
-    '<div class="target">' + esc(targetText(ex)) + '</div></div>' + (allDone ? '<span class="pill done">Done</span>' : '') + '</div>';
+    '<div class="target">' + esc(targetText(ex)) + '</div>' + (ex.swappedFrom ? '<div class="muted small">Swapped in for ' + esc(ex.swappedFrom) + '</div>' : '') + '</div>' + (allDone ? '<span class="pill done">Done</span>' : '') + '</div>';
   if (ex.cue || ex.video) h += '<div class="cue">' + esc(ex.cue || '') + (ex.video && /^https:\/\/www\.youtube\.com\//.test(ex.video) ? (ex.cue ? ' · ' : '') + '<a href="' + esc(ex.video) + '" target="_blank" rel="noopener">Watch demo</a>' : '') + '</div>';
   var hist = (historyIndex()[exKey(ex.name)] || []).filter(function (e) { return e.sid !== S.draft.id; });
   if (hist.length) {
@@ -207,7 +271,17 @@ function renderExCard(ex, i, tag) {
   });
   h += '</div><div class="row"><button class="btn ghost small" data-action="addset" data-i="' + i + '">+ Set</button>' +
     ((ex.sets || []).length > 1 ? '<button class="btn ghost small" data-action="rmset" data-i="' + i + '">− Set</button>' : '') +
-    '<button class="btn ghost small danger" data-action="exremove" data-i="' + i + '" style="margin-left:auto;border:0">Remove</button></div>';
+    '<button class="btn ghost small" data-action="exswap" data-i="' + i + '" aria-expanded="' + (S.swapIdx === i) + '" style="margin-left:auto">⇄ Swap</button>' +
+    '<button class="btn ghost small danger" data-action="exremove" data-i="' + i + '" style="border:0">Remove</button></div>';
+  if (S.swapIdx === i) {
+    var lbl = !S.swapPair ? 'Swap ' + esc(ex.name) + ' for…' : (S.swapFirst ? 'Second exercise of the superset' : 'First exercise of the superset');
+    h += '<div class="addbox swapbox"><div class="seg" role="group" aria-label="Swap for">' +
+      '<button class="btn small' + (!S.swapPair ? ' primary' : '') + '" data-action="swapmode" data-pair="0" aria-pressed="' + !S.swapPair + '">One exercise</button>' +
+      '<button class="btn small' + (S.swapPair ? ' primary' : '') + '" data-action="swapmode" data-pair="1" aria-pressed="' + S.swapPair + '">Superset of two</button></div>' +
+      (S.swapFirst ? '<div class="picked"><span class="pill">1</span> ' + esc(S.swapFirst.name) + ' <button class="btn link" data-action="swapundo">Change</button></div>' : '') +
+      '<label class="f" for="swap-q">' + lbl + '<input id="swap-q" type="search" autocomplete="off" placeholder="Search your exercises" value="' + esc(S.swapQuery) + '"></label>' +
+      '<div id="swap-results" class="addlist">' + renderSwapResults() + '</div><button class="btn ghost small" data-action="swapcancel">Cancel</button></div>';
+  }
   h += '<label class="f" for="note-' + i + '">Notes<textarea id="note-' + i + '" data-field="note" data-i="' + i + '" placeholder="How it felt, form, pain, machine settings">' + esc(ex.note || "") + '</textarea></label>';
   return h + '</div>';
 }
@@ -329,7 +403,7 @@ function startWorkout(id) {
       for (var k = 0; k < n; k++) sets.push({ w: null, r: null, done: false });
       return { name: ex.name, group: ex.group || null, unit: ex.unit || "reps", perSide: !!ex.perSide, sets: sets, repMin: ex.repMin, repMax: ex.repMax, weight: ex.weight, rest: ex.rest || 0, cue: ex.cue || "", video: ex.video || "", note: "" };
     }) };
-  S.draft = s; saveDraft(true); render(); window.scrollTo(0, 0);
+  S.draft = s; resetSwap(); saveDraft(true); render(); window.scrollTo(0, 0);
 }
 function fillSet(ex, st) {
   if (st.w == null && ex.weight != null && ex.weight !== "") st.w = num(ex.weight);
@@ -395,18 +469,25 @@ document.addEventListener("click", function (e) {
         stopTimer(); store.remove("sessions", d.id); dirtyCache(); S.draft = null; render();
       }); break;
     case "hist": S.openHist[id] = !S.openHist[id]; render(); break;
+    case "exswap": var reopen = S.swapIdx !== i; resetSwap(); if (reopen) S.swapIdx = i; render();
+      if (S.swapIdx === i) { var sq = document.getElementById("swap-q"); if (sq) { sq.focus({ preventScroll: true }); var sb = sq.closest(".swapbox"); if (sb && sb.scrollIntoView) sb.scrollIntoView({ block: "nearest" }); } }
+      break;
+    case "swapcancel": resetSwap(); render(); break;
+    case "swapmode": S.swapPair = b.getAttribute("data-pair") === "1"; S.swapFirst = null; render(); break;
+    case "swapundo": S.swapFirst = null; render(); break;
+    case "swapto": swapExercise(S.swapIdx, b.getAttribute("data-key"), b.getAttribute("data-new") === "1"); break;
     case "addex": addExercise(b.getAttribute("data-key"), b.getAttribute("data-new") === "1"); break;
     case "histmore": S.histLimit += 30; render(); break;
     case "exhist": var hk = b.getAttribute("data-key"); S.openExHist[hk] = !S.openExHist[hk]; render(); break;
     case "exremove":
       var rx = d.exercises[i], logged = rx.sets.some(function (st) { return st.done || st.r != null || st.w != null; });
-      var doRemove = function () { S.draft.exercises.splice(i, 1); stopTimer(); saveDraft(true); render(); };
+      var doRemove = function () { S.draft.exercises.splice(i, 1); resetSwap(); stopTimer(); saveDraft(true); render(); };
       if (logged) confirmBox("Remove " + rx.name + " from this session? The sets you logged for it will be lost.", "Remove", doRemove); else doRemove();
       break;
     case "reopen":
       var s = store.get("sessions", id); if (!s) return;
       if (S.draft && S.draft.id !== id && !S.draft.finishedAt) { note("Finish or discard your open session first.", true); S.tab = "today"; render(); return; }
-      S.draft = clone(s); S.draft.id = id; S.tab = "today"; render(); window.scrollTo(0, 0); break;
+      S.draft = clone(s); S.draft.id = id; resetSwap(); S.tab = "today"; render(); window.scrollTo(0, 0); break;
     case "newwo": S.editDraft = { _new: true, name: "New workout", day: 1, variant: "", warmup: "", order: Date.now(), exercises: [] }; render(); break;
     case "edit": var w = store.get("workouts", id); if (!w) return; S.editDraft = clone(w); S.editDraft.id = id; render(); window.scrollTo(0, 0); break;
     case "exadd": S.editDraft.exercises.push({ name: "", sets: 3, repMin: 8, repMax: 12, unit: "reps", perSide: false, weight: null, rest: 60, group: null, cue: "" }); render(); break;
@@ -425,6 +506,7 @@ document.addEventListener("click", function (e) {
 
 document.addEventListener("input", function (e) {
   var t = e.target;
+  if (t.id === "swap-q") { S.swapQuery = t.value; document.getElementById("swap-results").innerHTML = renderSwapResults(); return; }
   if (t.id === "add-q") { S.addQuery = t.value; document.getElementById("add-results").innerHTML = renderAddResults(); return; }
   if (t.id === "hist-search") { S.histQuery = t.value; document.getElementById("hist-results").innerHTML = renderHistResults(); return; }
   if (t.hasAttribute("data-field") && S.draft) {
