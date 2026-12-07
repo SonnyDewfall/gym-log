@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 var CFG = window.GYMLOG_CONFIG || {};
-var S = { tab: "today", draft: null, editDraft: null, openHist: {}, openExHist: {}, addQuery: "", swapIdx: null, swapQuery: "", swapPair: false, swapFirst: null, histQuery: "", histLimit: 30, timer: null };
+var S = { tab: "today", draft: null, editDraft: null, openHist: {}, openExHist: {}, addQuery: "", swapIdx: null, swapQuery: "", swapPair: false, swapFirst: null, addPair: false, addFirst: null, histQuery: "", histLimit: 30, timer: null };
 var $main = document.getElementById("main");
 var $status = document.getElementById("status");
 
@@ -37,7 +37,8 @@ function historyIndex() {
     (s.exercises || []).forEach(function (ex) {
       var raw = setsRaw(ex); if (!raw) return;
       var k = exKey(ex.name);
-      (idx[k] = idx[k] || []).push({ date: s.date, sid: s.id, name: ex.name, raw: raw, top: topWeight(ex), unit: ex.unit, note: ex.note || "" });
+      (idx[k] = idx[k] || []).push({ date: s.date, sid: s.id, name: ex.name, raw: raw, top: topWeight(ex), unit: ex.unit, note: ex.note || "",
+        sets: (ex.sets || []).filter(function (st) { return st.done || st.r != null; }).map(function (st) { return { w: st.w, r: st.r }; }) });
     });
   });
   histCache = idx; return idx;
@@ -59,7 +60,7 @@ function exResults(query, action, exclude) {
   if (!all[q]) h += '<button data-action="' + action + '" data-new="1"><span class="new">+ New exercise “' + esc(query.trim()) + '”</span></button>';
   return h;
 }
-function renderAddResults() { return exResults(S.addQuery, "addex"); }
+function renderAddResults() { return exResults(S.addQuery, "addex", S.addFirst ? exKey(S.addFirst.name) : undefined); }
 /* Alternatives for a swap: what sits in the same slot in your other variations of this day. */
 function swapSuggestions(i) {
   var d = S.draft, cur = d.exercises[i], all = knownExercises(), seen = {}, out = [];
@@ -107,10 +108,7 @@ function swapExercise(i, key, isNew) {
   var picks = S.swapPair ? [S.swapFirst, p] : [p], old = S.draft.exercises[i];
   var go = function () {
     var orig = old.swappedFrom || old.name, group = old.group;
-    if (picks.length > 1 && !group) {
-      var used = {}; S.draft.exercises.forEach(function (x) { if (x.group) used[x.group] = 1; });
-      group = "ABCDEFGHIJ".split("").filter(function (c) { return !used[c]; })[0] || "Z";
-    }
+    if (picks.length > 1 && !group) group = nextGroup();
     var made = picks.map(function (pk) {
       var t = (pk.e && pk.e.tpl) || {}, nx = newExercise(pk.name, t, pk.e, t.sets ? null : old.sets.length);
       if (t.repMin == null && t.repMax == null && nx.unit === old.unit) { nx.repMin = old.repMin; nx.repMax = old.repMax; }
@@ -126,11 +124,20 @@ function swapExercise(i, key, isNew) {
   var logged = old.sets.some(function (st) { return st.done || st.r != null || st.w != null; });
   if (logged) confirmBox("Swap " + old.name + " for " + label + "? The sets you logged for " + old.name + " will be lost.", "Swap", go); else go();
 }
+function nextGroup() {
+  var used = {}; S.draft.exercises.forEach(function (x) { if (x.group) used[x.group] = 1; });
+  return "ABCDEFGHIJ".split("").filter(function (c) { return !used[c]; })[0] || "Z";
+}
 function addExercise(key, isNew) {
-  var all = knownExercises(), e = isNew ? null : all[key], t = (e && e.tpl) || {};
+  var all = knownExercises(), e = isNew ? null : all[key];
   var name = isNew ? S.addQuery.trim() : e.name; if (!name) return;
-  S.draft.exercises.push(newExercise(name, t, e));
-  S.addQuery = ""; saveDraft(true); render();
+  var p = { name: name, e: e };
+  if (S.addPair && !S.addFirst) { S.addFirst = p; S.addQuery = ""; render(); var aq = document.getElementById("add-q"); if (aq) aq.focus({ preventScroll: true }); return; }
+  var picks = S.addPair ? [S.addFirst, p] : [p], g = picks.length > 1 ? nextGroup() : null;
+  picks.forEach(function (pk) { var nx = newExercise(pk.name, (pk.e && pk.e.tpl) || {}, pk.e); nx.group = g; S.draft.exercises.push(nx); });
+  var first = S.draft.exercises.length - picks.length;
+  S.addQuery = ""; S.addPair = false; S.addFirst = null; saveDraft(true); render();
+  var el0 = document.getElementById("ex-" + first); if (el0 && el0.scrollIntoView) { el0.scrollIntoView({ block: "start" }); return; }
   var el = document.getElementById("ex-" + (S.draft.exercises.length - 1)); if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
 }
 function bestOf(list) { var b = null; list.forEach(function (e) { if (e.top != null && (b == null || e.top > b.top)) b = e; }); return b; }
@@ -238,7 +245,11 @@ function renderSession() {
       h += '</div>';
     } else h += renderExCard(g.items[0].ex, g.items[0].i, null);
   });
-  h += '<div class="card addbox"><h3>Add an exercise</h3><label class="f" for="add-q">Search your exercises<input id="add-q" type="search" autocomplete="off" placeholder="e.g. row, curl, plank" value="' + esc(S.addQuery) + '"></label><div id="add-results" class="addlist">' + renderAddResults() + '</div></div>';
+  h += '<div class="card addbox"><h3>Add an exercise</h3><div class="seg" role="group" aria-label="Add">' +
+    '<button class="btn small' + (!S.addPair ? ' primary' : '') + '" data-action="addmode" data-pair="0" aria-pressed="' + !S.addPair + '">One exercise</button>' +
+    '<button class="btn small' + (S.addPair ? ' primary' : '') + '" data-action="addmode" data-pair="1" aria-pressed="' + S.addPair + '">Superset of two</button></div>' +
+    (S.addFirst ? '<div class="picked"><span class="pill">1</span> ' + esc(S.addFirst.name) + ' <button class="btn link" data-action="addundo">Change</button></div>' : '') +
+    '<label class="f" for="add-q">' + (!S.addPair ? 'Search your exercises' : (S.addFirst ? 'Second exercise of the superset' : 'First exercise of the superset')) + '<input id="add-q" type="search" autocomplete="off" placeholder="e.g. row, curl, plank" value="' + esc(S.addQuery) + '"></label><div id="add-results" class="addlist">' + renderAddResults() + '</div></div>';
   h += '<label class="f" for="sess-note">Session notes<textarea id="sess-note" data-field="sessnote" placeholder="Energy, sleep, anything that felt off">' + esc(s.note || "") + '</textarea></label>';
   h += '<div class="row">' + (s.finishedAt ? '<button class="btn primary grow" data-action="close">Done</button>' : '<button class="btn primary grow" data-action="finish">Finish workout</button>') +
     '<button class="btn danger" data-action="discard">' + (s.finishedAt ? 'Delete' : 'Discard') + '</button></div>';
@@ -257,16 +268,21 @@ function renderExCard(ex, i, tag) {
       (best ? '<div class="hrow"><span><strong>Best</strong> ' + esc(best.top) + ' kg</span><span class="hdate">' + esc(fmtDate(best.date)) + '</span></div>' : '');
     if (hOpen) h += '<div class="hlist">' + hist.slice(0, 10).map(function (e) { return '<div class="hrow"><span>' + esc(e.raw) + '</span><span class="hdate">' + esc(fmtDate(e.date)) + '</span></div>' + (e.note ? '<div class="hist-note">“' + esc(e.note) + '”</div>' : ''); }).join('') + '</div>';
     h += '<button class="btn link" data-action="exhist" data-key="' + esc(hk) + '" aria-expanded="' + hOpen + '">' + (hOpen ? 'Hide history' : 'Show history (' + hist.length + ')') + '</button></div>';
-  }
-  if (!allDone && targetReps(ex) != null) {
-    var w = (ex.weight != null && ex.weight !== "") ? (' @ ' + ex.weight + ' kg') : '';
-    h += '<button class="btn ok full" data-action="quick" data-i="' + i + '">✓ Did it: ' + (ex.sets || []).length + ' × ' + esc(targetReps(ex)) + (ex.unit === "secs" ? 's' : '') + w + '</button>';
+  } else h += '<div class="histbox"><div class="hrow"><span class="muted">No history for ' + esc(ex.name) + ' yet</span></div></div>';
+  var pfs = (ex.sets || []).map(function (st, j) { return prefill(ex, j); });
+  if (!allDone && pfs.length && pfs.every(function (p) { return p.r != null; })) {
+    var same = pfs.every(function (p) { return p.r === pfs[0].r && p.w === pfs[0].w; });
+    var desc = same ? pfs.length + ' × ' + pfs[0].r + (ex.unit === "secs" ? 's' : '') + (pfs[0].w != null ? ' @ ' + pfs[0].w + ' kg' : '')
+      : pfs.map(function (p) { return (p.w != null ? p.w + '×' : '') + p.r + (ex.unit === "secs" ? 's' : ''); }).join(', ');
+    h += '<button class="btn ok full" data-action="quick" data-i="' + i + '">✓ Did it: ' + esc(desc) + '</button>';
+    if (pfs[0].fromLast) h += '<div class="muted small prefill-note">Pre-filled from last time. Type over any set that was different.</div>';
   }
   h += '<div class="sets"><div class="set-head"><span>Set</span><span>kg</span><span>' + unitLbl + '</span><span></span></div>';
   (ex.sets || []).forEach(function (st, j) {
+    var pf = prefill(ex, j);
     h += '<div class="set' + (st.done ? ' is-done' : '') + '"><span class="n">' + (j + 1) + '</span>' +
-      '<input id="w-' + i + '-' + j + '" inputmode="decimal" aria-label="Set ' + (j + 1) + ' weight in kg" placeholder="' + esc(ex.weight != null ? ex.weight : "–") + '" value="' + esc(st.w != null ? st.w : "") + '" data-field="w" data-i="' + i + '" data-j="' + j + '">' +
-      '<input id="r-' + i + '-' + j + '" inputmode="numeric" aria-label="Set ' + (j + 1) + ' ' + unitLbl.toLowerCase() + '" placeholder="' + esc(targetReps(ex)) + '" value="' + esc(st.r != null ? st.r : "") + '" data-field="r" data-i="' + i + '" data-j="' + j + '">' +
+      '<input id="w-' + i + '-' + j + '" inputmode="decimal" aria-label="Set ' + (j + 1) + ' weight in kg" placeholder="' + esc(pf.w != null ? pf.w : "–") + '" value="' + esc(st.w != null ? st.w : "") + '" data-field="w" data-i="' + i + '" data-j="' + j + '">' +
+      '<input id="r-' + i + '-' + j + '" inputmode="numeric" aria-label="Set ' + (j + 1) + ' ' + unitLbl.toLowerCase() + '" placeholder="' + esc(pf.r != null ? pf.r : "") + '" value="' + esc(st.r != null ? st.r : "") + '" data-field="r" data-i="' + i + '" data-j="' + j + '">' +
       '<button class="tick" data-action="tick" data-i="' + i + '" data-j="' + j + '" aria-pressed="' + (st.done ? 'true' : 'false') + '" aria-label="Mark set ' + (j + 1) + ' done">✓</button></div>';
   });
   h += '</div><div class="row"><button class="btn ghost small" data-action="addset" data-i="' + i + '">+ Set</button>' +
@@ -405,9 +421,22 @@ function startWorkout(id) {
     }) };
   S.draft = s; resetSwap(); saveDraft(true); render(); window.scrollTo(0, 0);
 }
-function fillSet(ex, st) {
-  if (st.w == null && ex.weight != null && ex.weight !== "") st.w = num(ex.weight);
-  if (st.r == null) st.r = num(targetReps(ex));
+/* What to pre-fill each set with: the matching set from the most recent time you did this exercise, else the plan. */
+function lastSets(ex) {
+  var h = (historyIndex()[exKey(ex.name)] || []).filter(function (e) { return !S.draft || e.sid !== S.draft.id; });
+  for (var k = 0; k < h.length; k++) if (h[k].sets && h[k].sets.length) return h[k].sets;
+  return null;
+}
+function prefill(ex, j) {
+  var last = lastSets(ex), p = last ? (last[j] || last[last.length - 1]) : null;
+  var w = p && p.w != null ? p.w : (ex.weight != null && ex.weight !== "" ? num(ex.weight) : null);
+  var r = p && p.r != null ? p.r : num(targetReps(ex));
+  return { w: w, r: r, fromLast: !!p };
+}
+function fillSet(ex, st, j) {
+  var p = prefill(ex, j);
+  if (st.w == null && p.w != null) st.w = p.w;
+  if (st.r == null && p.r != null) st.r = p.r;
 }
 function stopTimer() {}
 
@@ -453,10 +482,10 @@ document.addEventListener("click", function (e) {
     case "start": startWorkout(id); break;
     case "tick":
       var ex = d.exercises[i], st = ex.sets[j];
-      st.done = !st.done; if (st.done) fillSet(ex, st);
+      st.done = !st.done; if (st.done) fillSet(ex, st, j);
       saveDraft(true); render(); break;
     case "quick":
-      var ex2 = d.exercises[i]; ex2.sets.forEach(function (st) { fillSet(ex2, st); st.done = true; });
+      var ex2 = d.exercises[i]; ex2.sets.forEach(function (st, k) { fillSet(ex2, st, k); st.done = true; });
       saveDraft(true); render(); break;
     case "addset": d.exercises[i].sets.push({ w: null, r: null, done: false }); saveDraft(true); render(); break;
     case "rmset": if (d.exercises[i].sets.length > 1) { d.exercises[i].sets.pop(); saveDraft(true); render(); } break;
@@ -473,6 +502,8 @@ document.addEventListener("click", function (e) {
       if (S.swapIdx === i) { var sq = document.getElementById("swap-q"); if (sq) { sq.focus({ preventScroll: true }); var sb = sq.closest(".swapbox"); if (sb && sb.scrollIntoView) sb.scrollIntoView({ block: "nearest" }); } }
       break;
     case "swapcancel": resetSwap(); render(); break;
+    case "addmode": S.addPair = b.getAttribute("data-pair") === "1"; S.addFirst = null; render(); break;
+    case "addundo": S.addFirst = null; render(); break;
     case "swapmode": S.swapPair = b.getAttribute("data-pair") === "1"; S.swapFirst = null; render(); break;
     case "swapundo": S.swapFirst = null; render(); break;
     case "swapto": swapExercise(S.swapIdx, b.getAttribute("data-key"), b.getAttribute("data-new") === "1"); break;
