@@ -1467,6 +1467,124 @@
     }
    ],
    "updatedAt": 1795462392775
+  },
+  "c-2026-12-15-prerugby": {
+   "day": 0,
+   "order": 2,
+   "name": "Light pre-rugby",
+   "variant": "Tue 15 Dec · rugby tonight",
+   "warmup": "90-90 hip switches · open books · cat-cow, about 5 min easy. All day: 60–70% of usual weights, stop with 3–4 reps in the tank, nothing explosive.",
+   "exercises": [
+    {
+     "name": "Hip airplanes",
+     "sets": 2,
+     "repMin": 5,
+     "repMax": 5,
+     "weight": null,
+     "rest": 45,
+     "cue": "Slow, hold the wall if needed",
+     "group": "A",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Dead bug",
+     "sets": 2,
+     "repMin": 8,
+     "repMax": 8,
+     "weight": null,
+     "rest": 45,
+     "cue": "Lower back pressed down",
+     "group": "A",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Single-arm dumbbell row",
+     "sets": 2,
+     "repMin": 10,
+     "repMax": 10,
+     "weight": null,
+     "rest": 45,
+     "cue": "Right side first. ~70% of the grey number",
+     "group": "B",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Machine chest press",
+     "sets": 2,
+     "repMin": 10,
+     "repMax": 10,
+     "weight": null,
+     "rest": 45,
+     "cue": "~60% of the grey number, nowhere near failure",
+     "group": "B",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Suitcase carry",
+     "sets": 2,
+     "repMin": 30,
+     "repMax": 30,
+     "weight": null,
+     "rest": 45,
+     "cue": "About 30 m each side, moderate weight",
+     "group": "C",
+     "unit": "secs",
+     "perSide": true
+    },
+    {
+     "name": "Side plank",
+     "sets": 2,
+     "repMin": 20,
+     "repMax": 20,
+     "weight": null,
+     "rest": 45,
+     "cue": "",
+     "group": "C",
+     "unit": "secs",
+     "perSide": true
+    },
+    {
+     "name": "Glute bridge",
+     "sets": 2,
+     "repMin": 12,
+     "repMax": 12,
+     "weight": null,
+     "rest": 45,
+     "cue": "Bodyweight or light",
+     "group": "D",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Banded lateral walk",
+     "sets": 2,
+     "repMin": 10,
+     "repMax": 10,
+     "weight": null,
+     "rest": 45,
+     "cue": "10 steps each way",
+     "group": "D",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Straight-leg calf raise (box)",
+     "sets": 2,
+     "repMin": 12,
+     "repMax": 12,
+     "weight": null,
+     "rest": 45,
+     "cue": "Light, full range",
+     "group": "D",
+     "unit": "reps",
+     "perSide": false
+    }
+   ],
+   "updatedAt": 1797319693122
   }
  }
 }
