@@ -1585,6 +1585,100 @@
     }
    ],
    "updatedAt": 1797319693122
+  },
+  "c-2026-12-24-heavy-legs": {
+   "day": 0,
+   "order": 3,
+   "name": "Heavy legs & chest",
+   "variant": "Thu 24 Dec · one session this week",
+   "warmup": "5 min easy bike or cross-trainer, then the A and B supersets below as your warm-up. Main lifts: first set is a ramp-up, then 3 working sets, 2–3 min rest.",
+   "exercises": [
+    {
+     "name": "Hip abductor machine",
+     "sets": 2,
+     "repMin": 15,
+     "repMax": 15,
+     "weight": 50,
+     "rest": 60,
+     "cue": "Controlled, 1s squeeze at the top. No machine: banded clamshell 2×15/side",
+     "group": "A",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Rear delt fly (machine)",
+     "sets": 2,
+     "repMin": 12,
+     "repMax": 12,
+     "weight": 10,
+     "rest": 60,
+     "cue": "Light. Squeeze shoulder blades together",
+     "group": "A",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Banded lateral walk",
+     "sets": 2,
+     "repMin": 10,
+     "repMax": 10,
+     "weight": null,
+     "rest": 60,
+     "cue": "10 steps each way, knees out",
+     "group": "B",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Band pull-apart",
+     "sets": 2,
+     "repMin": 15,
+     "repMax": 15,
+     "weight": null,
+     "rest": 60,
+     "cue": "Straight arms, pull to chest height",
+     "group": "B",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Single-leg leg press",
+     "sets": 4,
+     "repMin": 6,
+     "repMax": 6,
+     "weight": 105,
+     "rest": 90,
+     "cue": "Set 1 ramp-up at ~80 kg, then 3 × 6 at 105 kg (last two times: 100 × 6). Right leg first",
+     "group": "C",
+     "unit": "reps",
+     "perSide": true
+    },
+    {
+     "name": "Machine chest press",
+     "sets": 4,
+     "repMin": 6,
+     "repMax": 6,
+     "weight": 52.5,
+     "rest": 90,
+     "cue": "Set 1 ramp-up at ~40 kg, then 3 × 6 at 52.5 kg (last: 50 × 6 × 3). Alternate with leg press",
+     "group": "C",
+     "unit": "reps",
+     "perSide": false
+    },
+    {
+     "name": "Bulgarian Split Squat",
+     "sets": 3,
+     "repMin": 6,
+     "repMax": 6,
+     "weight": 32,
+     "rest": 90,
+     "cue": "Same as last time (32 kg × 6). Weaker leg first; stop with 1–2 reps in the tank",
+     "group": null,
+     "unit": "reps",
+     "perSide": true
+    }
+   ],
+   "updatedAt": 1798098072946
   }
  }
 }
